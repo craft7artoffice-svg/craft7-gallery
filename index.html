@@ -152,6 +152,8 @@
     html,body{min-height:100%}
   #app{min-height:100vh}
   .card .btn svg{width:18px;height:18px}
+  .card .where{display:block;margin-top:10px;font-size:14px;font-weight:300;color:var(--muted);line-height:1.6}
+  .card .where b{font-weight:700;color:var(--ink)}
   @media (max-width:700px){
     :root{--rh:150px;--gap:3px}
     .bar-title{display:none}
@@ -536,6 +538,17 @@ function saveBlob(file){
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* הסבר איפה הקבצים נמצאים: הטלפון מסדר לפי תאריך הצילום, לא לפי תאריך השמירה */
+function dateNote(){ const d = fmtDate(G && G.date); return d ? ' (' + esc(d) + ')' : ''; }
+function whereIOS(){
+  return `<span class="where">בגלריה של הטלפון הקבצים מסודרים לפי תאריך הצילום${dateNote()}, ולא לפי היום שבו נשמרו.<br>`
+       + `כדי לראות אותם מיד: באפליקציית "תמונות" ← גוללים למטה ← <b>"נשמרו לאחרונה"</b> <bdi dir="ltr">(Recently Saved)</bdi>.</span>`;
+}
+function whereAndroid(){
+  return `<span class="where">הקבצים נמצאים בתיקיית ההורדות. בגלריה של הטלפון הם מסודרים לפי תאריך הצילום${dateNote()}, `
+       + `וכדי לראות אותם מיד אפשר לפתוח את האלבום <b>"הורדות"</b> <bdi dir="ltr">(Download)</bdi>.</span>`;
+}
 function mb(n){ return '⁦' + (n > 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1048576)) + ' MB') + '⁩'; }
 
 /* ---------- חלון ההורדה ---------- */
@@ -561,12 +574,16 @@ async function saveFiles(list, single){
       dlStop = false;
       openDl(p.v ? 'הורדת הסרטון' : 'הורדת הקובץ', 'מוריד… (' + mb(p.size) + ')');
       setRow('<button class="btn" id="dlCancel">סגירה</button>');
-      try { const f = await fetchFile(p, (g, t) => setProg(t ? g / t : 0)); if (!dlStop) { saveBlob(f); $('#dlText').textContent = 'הקובץ ירד ✓'; } }
+      try { const f = await fetchFile(p, (g, t) => setProg(t ? g / t : 0)); if (!dlStop) { saveBlob(f); $('#dlText').innerHTML = 'הקובץ ירד ✓' + (IS_ANDROID ? '<br>' + whereAndroid() : ''); } }
       catch (e) { $('#dlText').textContent = 'ההורדה נכשלה, נסו שוב.'; }
       return;
     }
     toast('ההורדה מתחילה…');
-    try { saveBlob(await prefetch(p)); toast('הקובץ ירד ✓'); }
+    try {
+      saveBlob(await prefetch(p));
+      if (IS_ANDROID){ openDl('הקובץ ירד ✓', whereAndroid()); setRow('<button class="btn" id="dlCancel">הבנתי</button>'); }
+      else toast('הקובץ ירד ✓');
+    }
     catch (e) { toast('ההורדה נכשלה, נסו שוב'); }
     return;
   }
@@ -603,7 +620,7 @@ async function iosShareFlow(list, single, title){
     $('#iosSave').onclick = async () => {
       try {
         await navigator.share({files});
-        $('#dlText').innerHTML = 'נשמר בגלריה של הטלפון ✓';
+        $('#dlText').innerHTML = 'נשמר בגלריה של הטלפון ✓<br>' + whereIOS();
         setRow('<button class="btn" id="dlCancel">סגירה</button>');
         resolve(true);
       } catch (e) {
@@ -646,7 +663,7 @@ function makeBatches(list){
 }
 async function runBatches(batches, k){
   if (k >= batches.length){
-    openDl('שמירת הכל לגלריה', 'כל הקבצים נשמרו ✓');
+    openDl('שמירת הכל לגלריה', 'כל הקבצים נשמרו ✓<br>' + whereIOS());
     setRow('<button class="btn" id="dlCancel">סגירה</button>');
     return;
   }
@@ -679,9 +696,9 @@ async function downloadAllFiles(list){
     done++;
     setProg(done / list.length);
   }
-  $('#dlText').textContent = dlStop
+  $('#dlText').innerHTML = dlStop
     ? `ההורדה נעצרה אחרי ${done} קבצים.`
-    : `ההורדה הסתיימה ✓ ${IS_ANDROID ? 'הקבצים נמצאים בתיקיית ההורדות ובגלריה של הטלפון.' : 'הקבצים נמצאים בתיקיית ההורדות.'}${failed ? ` (${failed} קבצים לא ירדו — אפשר לנסות להוריד אותם אחד אחד.)` : ''}`;
+    : `ההורדה הסתיימה ✓ ${IS_ANDROID ? '<br>' + whereAndroid() : 'הקבצים נמצאים בתיקיית ההורדות.'}${failed ? `<br>(${failed} קבצים לא ירדו — אפשר לנסות להוריד אותם אחד אחד.)` : ''}`;
   setRow('<button class="btn" id="dlCancel">סגירה</button>' + PRIV_HTML());
 }
 
