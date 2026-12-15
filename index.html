@@ -157,6 +157,39 @@
     html,body{min-height:100%}
   #app{min-height:100vh}
   .card .btn svg{width:18px;height:18px}
+  @media (hover:none){ .ph .dl{opacity:1} }
+  .lb-stage video{width:min(calc(100vw - 32px), calc((100vh - 120px) * var(--ar, 1.78)));aspect-ratio:var(--ar, 1.78);max-height:100%;background:#000}
+  /* מצב בחירה */
+  .sel-btn{height:36px;padding:0 14px;border-radius:999px;font-size:14px;font-weight:500;border:1px solid var(--line)}
+  .sel-btn.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .ph .chk{position:absolute;top:8px;inset-inline-start:8px;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.25);display:none;place-items:center;color:#111}
+  .ph .chk svg{width:16px;height:16px;opacity:0}
+  body.selecting .ph .chk{display:grid}
+  body.selecting .ph .dl{display:none}
+  body.selecting .ph{cursor:pointer}
+  .ph.sel .chk{background:var(--accent);border-color:var(--accent)}
+  .ph.sel .chk svg{opacity:1}
+  .ph.sel img{transform:scale(.92)}
+  .selbar{position:fixed;bottom:0;inset-inline:0;z-index:60;background:var(--dark);color:#fff;display:none;align-items:center;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.25)}
+  body.selecting .selbar{display:flex}
+  .selbar .count{flex:1;font-size:15px}
+  .selbar .btn{height:42px;padding:0 16px;font-size:14px}
+  .selbar .btn-acc{background:var(--accent);color:#111}
+  .selbar .btn-line{border:1px solid rgba(255,255,255,.35);color:#fff}
+  body.selecting footer{padding-bottom:110px}
+  /* פתיחה מתוך אפליקציה */
+  .inapp{position:sticky;top:0;z-index:70;background:var(--accent);color:#111;padding:12px 16px;font-size:14px;line-height:1.5;display:none}
+  .inapp.on{display:block}
+  .inapp b{font-weight:700}
+  .inapp .row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .inapp a,.inapp button{background:#111;color:#fff;border-radius:999px;padding:8px 14px;font-size:14px;font-weight:500;text-decoration:none}
+  .inapp .ghost{background:transparent;color:#111;border:1px solid rgba(0,0,0,.4)}
+  .card .row a,.card .row button[data-copy]{display:inline-flex;align-items:center;height:42px;padding:0 18px;border-radius:999px;font-weight:600;text-decoration:none;font-size:15px}
+  .card .row a{background:var(--accent);color:#111}
+  .card .row button[data-copy]{border:1px solid var(--line)}
+  body.selecting .ph .vbadge{display:none}
+  .selbar .btn,.selbar .count{white-space:nowrap}
+  @media (max-width:420px){ .selbar{gap:6px;padding-inline:10px} .selbar .btn{padding:0 12px;font-size:13px} .selbar .count{font-size:13px} }
   .card .where{display:block;margin-top:10px;font-size:14px;font-weight:300;color:var(--muted);line-height:1.6}
   .card .where b{font-weight:700;color:var(--ink)}
   @media (max-width:700px){
@@ -167,13 +200,20 @@
     .lb-stage iframe{width:100vw}
     .lb-stage{inset:56px 0 44px}
     .lb-stage img{max-width:100vw}
-    .ph .dl{display:none}
+    .ph .dl{width:32px;height:32px;bottom:6px;inset-inline-start:6px}
   }
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<div class="inapp" id="inapp" role="region" aria-label="פתיחה בדפדפן"></div>
 <div id="app"></div>
+<div class="selbar" id="selbar" role="region" aria-label="קבצים שנבחרו">
+  <div class="count" id="selCount">סמנו קבצים</div>
+  <button class="btn btn-line" id="selAll">הכל</button>
+  <button class="btn btn-acc" id="selSave">שמירה</button>
+  <button class="btn btn-line" id="selCancel">ביטול</button>
+</div>
 
 <!-- תצוגה מלאה -->
 <div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="תצוגת תמונה">
@@ -242,6 +282,35 @@ const IS_ANDROID = /Android/i.test(UA);
 const IS_MOBILE = IS_IOS || IS_ANDROID;
 // אייפון: שמירה לגלריית התמונות דרך חלון השיתוף של המכשיר
 const CAN_SHARE_FILES = IS_IOS && !!(navigator.canShare && window.File);
+// דפדפן פנימי של אפליקציה (וואטסאפ, טלגרם, אינסטגרם...) — שם אי אפשר לשמור קבצים כמו שצריך
+const IN_APP = (() => {
+  if (/FBAN|FBAV|FB_IAB|Instagram|Line\/|Telegram|WhatsApp|Snapchat|TikTok|musical_ly|LinkedInApp|GSA\//i.test(UA)) return true;
+  if (window.TelegramWebviewProxy || window.TelegramWebview) return true;
+  if (IS_IOS && !/Safari\//.test(UA)) return true;
+  if (IS_ANDROID && /; wv\)/.test(UA)) return true;
+  return false;
+})();
+const BROWSER_NAME = IS_IOS ? 'Safari' : 'Chrome';
+function openInBrowserUrl(){
+  const u = location.href;
+  if (IS_IOS) return 'x-safari-' + u;
+  if (IS_ANDROID) return 'intent:' + '/' + '/' + location.host + location.pathname + location.search + '#Intent;scheme=https;package=com.android.chrome;end';
+  return u;
+}
+function inAppHelpHtml(){
+  return `כדי לצפות בסרטונים ולשמור את הקבצים לטלפון, צריך לפתוח את הגלריה ב-<b>${BROWSER_NAME}</b>.`
+    + `<div class="row"><a href="${openInBrowserUrl()}">פתיחה ב-${BROWSER_NAME}</a><button class="ghost" data-copy>העתקת הקישור</button></div>`
+    + `<div style="margin-top:6px;font-size:13px">אם הכפתור לא עובד: לחצו על <b>⋯</b> בפינת המסך ובחרו <b>"פתיחה ב-${BROWSER_NAME}"</b>, או הדביקו את הקישור ב-${BROWSER_NAME}.</div>`;
+}
+function showInAppBanner(){
+  const b = $('#inapp'); b.innerHTML = inAppHelpHtml(); b.classList.add('on');
+  b.querySelector('[data-copy]').onclick = () => copy(location.href);
+}
+function inAppModal(){
+  openDl('פתיחה ב-' + BROWSER_NAME, inAppHelpHtml().replace('<div class="row">', '<div class="row" style="margin-top:14px">'));
+  setRow('<button class="btn" id="dlCancel">סגירה</button>');
+  const c = $('#dlText [data-copy]'); if (c) c.onclick = () => copy(location.href);
+}
 
 let G = null, FLAT = [], cur = -1;
 let PIN = '';
@@ -262,6 +331,7 @@ function setImg(img, p, size){
 
 /* ---------- טעינה ---------- */
 function start(){
+  if (IN_APP) showInAppBanner();
   if (!TOKEN) return showWelcome();
   load();
 }
@@ -364,6 +434,7 @@ function render(g){
       <div class="bar-title">${esc(g.title)}</div>
       <div class="tabs">${named ? g.sections.map((s, i) => `<button class="tab${i ? '' : ' on'}" data-sec="${i}">${esc(s.name || 'הכל')}</button>`).join('') : ''}</div>
       <div class="bar-actions">
+        ${g.allowDownload ? `<button class="sel-btn" id="selToggle">בחירה</button>` : ''}
         <button class="icon-btn" id="shareBar" aria-label="שיתוף הגלריה">${ICON_SHARE}</button>
         ${g.allowDownload ? `<button class="icon-btn" id="dlAllBar" aria-label="${DL_ALL_LABEL}">${ICON_DL}</button>` : ''}
       </div>
@@ -381,6 +452,7 @@ function render(g){
         <i style="padding-bottom:${(100 / r).toFixed(3)}%"></i><img alt="" data-i="${p.i}">
         ${p.v ? `<span class="vplay">${ICON_PLAY}</span>${p.d ? `<span class="vbadge">${ICON_PLAY}${fmtDur(p.d)}</span>` : ''}` : ''}
         ${g.allowDownload ? `<button class="dl" data-dl="${p.i}" aria-label="${DL_LABEL}">${ICON_DL}</button>` : ''}
+        ${g.allowDownload ? `<span class="chk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg></span>` : ''}
       </div>`;
     });
     html += `</div></section>`;
@@ -408,6 +480,10 @@ function render(g){
   document.querySelectorAll('.ph img').forEach(im => io.observe(im));
 
   $('#grid').addEventListener('click', e => {
+    if (document.body.classList.contains('selecting')){
+      const t = e.target.closest('.ph'); if (!t) return;
+      e.preventDefault(); toggleSel(+t.dataset.i, t); return;
+    }
     const dl = e.target.closest('[data-dl]');
     if (dl){ e.preventDefault(); e.stopPropagation(); return saveFiles([FLAT[+dl.dataset.dl]], true); }
     const a = e.target.closest('.ph');
@@ -418,6 +494,7 @@ function render(g){
     if (a && e.target === a && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); openLb(+a.dataset.i); }
   });
   $('#goView').onclick = () => $('#grid').scrollIntoView({behavior:'smooth'});
+  if ($('#selToggle')) $('#selToggle').onclick = () => setSelecting(!document.body.classList.contains('selecting'));
   [$('#shareTop'), $('#shareBar')].forEach(b => b && (b.onclick = shareGallery));
   [$('#dlAllTop'), $('#dlAllBar')].forEach(b => b && (b.onclick = askDownloadAll));
 
@@ -442,23 +519,35 @@ function openLb(i){
   $('#lbDl').setAttribute('aria-label', DL_LABEL);
   show(i);
 }
-function closeLb(){ const fr = $('#lbStage iframe'); if (fr) fr.remove(); $('#lb').classList.remove('open'); document.body.style.overflow = ''; cur = -1; }
+function clearMedia(){ document.querySelectorAll('#lbStage iframe, #lbStage video').forEach(el => { try { el.pause && el.pause(); } catch (e) {} el.remove(); }); }
+function closeLb(){ clearMedia(); $('#lb').classList.remove('open'); document.body.style.overflow = ''; cur = -1; }
 function show(i){
   if (i < 0 || i >= FLAT.length) return;
   cur = i;
   const p = FLAT[i], img = $('#lbImg');
   $('#lbCount').textContent = (i + 1) + ' / ' + FLAT.length;
   $('#lbName').textContent = p.name;
-  const old = $('#lbStage iframe'); if (old) old.remove();
+  clearMedia();
   if (p.v){
     img.style.display = 'none';
     $('#lbSpin').classList.remove('on');
-    const fr = document.createElement('iframe');
-    fr.src = 'https://drive.google.com/file/d/' + p.id + '/preview';
-    fr.allow = 'autoplay; fullscreen';
-    fr.allowFullscreen = true;
-    fr.style.setProperty('--ar', (p.w / p.h).toFixed(3));
-    $('#lbStage').appendChild(fr);
+    // נגן הווידאו של המכשיר עצמו (עובד גם באייפון). אם הפורמט לא נתמך — הנגן של גוגל
+    const v = document.createElement('video');
+    v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'metadata';
+    v.poster = thumbUrl(p, CFG.VIEW_SIZE);
+    v.style.setProperty('--ar', (p.w / p.h).toFixed(3));
+    v.onerror = () => {
+      if (cur !== i) return;
+      v.remove();
+      const fr = document.createElement('iframe');
+      fr.src = 'https://drive.google.com/file/d/' + p.id + '/preview';
+      fr.allow = 'autoplay; fullscreen';
+      fr.allowFullscreen = true;
+      fr.style.setProperty('--ar', (p.w / p.h).toFixed(3));
+      $('#lbStage').appendChild(fr);
+    };
+    v.src = fileUrl(p);
+    $('#lbStage').appendChild(v);
     return;
   }
   img.style.display = '';
@@ -471,7 +560,7 @@ function show(i){
   pre.src = thumbUrl(p, CFG.VIEW_SIZE);
   [i + 1, i - 1].forEach(j => { if (FLAT[j] && !FLAT[j].v) (new Image()).src = thumbUrl(FLAT[j], CFG.VIEW_SIZE); });
   // באייפון מכינים מראש את הקובץ, כדי שלחיצה על "שמירה" תפתח מיד את חלון השמירה
-  if (CAN_SHARE_FILES && G.allowDownload) prefetch(p);
+  if (CAN_SHARE_FILES && !IN_APP && G.allowDownload && p.size < 40e6) prefetch(p);
 }
 $('#lbClose').onclick = closeLb;
 $('#lbNext').onclick = () => show(cur + 1);
@@ -494,6 +583,37 @@ $('#lbStage').addEventListener('touchend', e => {
   tx = null;
 });
 $('#lbStage').addEventListener('click', e => { if (e.target.id === 'lbStage') closeLb(); });
+
+/* ---------- בחירה ---------- */
+const SEL = new Set();
+function setSelecting(on){
+  document.body.classList.toggle('selecting', on);
+  const t = $('#selToggle'); if (t){ t.classList.toggle('on', on); t.textContent = on ? 'סיום בחירה' : 'בחירה'; }
+  if (!on){ SEL.clear(); document.querySelectorAll('.ph.sel').forEach(el => el.classList.remove('sel')); }
+  updateSel();
+}
+function toggleSel(i, el){
+  if (SEL.has(i)) { SEL.delete(i); el.classList.remove('sel'); } else { SEL.add(i); el.classList.add('sel'); }
+  updateSel();
+}
+function updateSel(){
+  const n = SEL.size;
+  $('#selCount').textContent = n ? `נבחרו ${n}` : 'סמנו קבצים';
+  $('#selSave').textContent = CAN_SHARE_FILES ? 'שמירה לגלריה' : 'הורדה';
+  $('#selSave').disabled = !n;
+  $('#selAll').textContent = n === FLAT.length ? 'ניקוי' : 'הכל';
+}
+$('#selCancel').onclick = () => setSelecting(false);
+$('#selAll').onclick = () => {
+  const all = SEL.size !== FLAT.length;
+  SEL.clear();
+  document.querySelectorAll('.ph').forEach(el => { el.classList.toggle('sel', all); if (all) SEL.add(+el.dataset.i); });
+  updateSel();
+};
+$('#selSave').onclick = () => {
+  const list = [...SEL].sort((a, b) => a - b).map(i => FLAT[i]);
+  if (list.length) saveFiles(list, list.length === 1);
+};
 
 /* ---------- שיתוף ---------- */
 function shareGallery(){
@@ -572,7 +692,8 @@ const PRIV_HTML = () => `<p class="privacy">${ICON_LOCK}<span>${PRIVACY_TXT}</sp
 /** שמירה של קובץ אחד או כמה. באייפון: חלון השיתוף ← "שמירת תמונה/סרטון". בשאר המכשירים: הורדה. */
 async function saveFiles(list, single){
   if (!G.allowDownload || !list.length) return;
-  if (CAN_SHARE_FILES) return iosShareFlow(list, single);
+  if (IN_APP) return inAppModal();
+  if (CAN_SHARE_FILES) return single ? iosShareFlow(list, true) : startIosBatches(list);
   if (single){
     const p = list[0];
     if (p.size > 25e6){
@@ -592,16 +713,17 @@ async function saveFiles(list, single){
     catch (e) { toast('ההורדה נכשלה, נסו שוב'); }
     return;
   }
+  openDl(DL_ALL_LABEL, `${list.length} קבצים (${mb(list.reduce((a, p) => a + (p.size || 0), 0))}).`);
   downloadAllFiles(list);
 }
 
 /* אייפון: מכינים את הקבצים, ואז לחיצה אחת פותחת את חלון השמירה */
-async function iosShareFlow(list, single, title){
+async function iosShareFlow(list, single, title, note){
   dlStop = false;
   const isV = list.length === 1 && list[0].v;
   const total = list.reduce((a, p) => a + (p.size || 0), 0);
   openDl(title || (single ? (isV ? 'שמירת הסרטון' : 'שמירת התמונה') : 'שמירה לגלריה'),
-         single ? (list[0].size > 30e6 ? 'מכינים את הקובץ… (' + mb(list[0].size) + ')' : 'מכינים את הקובץ…') : `מכינים ${list.length} קבצים…`);
+         (note ? note + '<br>' : '') + (single ? (list[0].size > 30e6 ? 'מכינים את הקובץ… (' + mb(list[0].size) + ')' : 'מכינים את הקובץ…') : `מכינים ${list.length} קבצים…`));
   setRow('<button class="btn" id="dlCancel">ביטול</button>');
   let done = 0;
   const files = [];
@@ -618,7 +740,7 @@ async function iosShareFlow(list, single, title){
   }
   if (dlStop) return;
   const what = isV ? '"שמירת סרטון"' : (list.length > 1 ? '"שמירת ' + list.length + ' פריטים"' : '"שמירת תמונה"');
-  $('#dlText').innerHTML = `מוכן ✓<br>לחצו על הכפתור, ובחלון שייפתח בחרו <b>${what}</b>.`;
+  $('#dlText').innerHTML = (note ? note + '<br>' : '') + `מוכן ✓<br>לחצו על הכפתור, ובחלון שייפתח בחרו <b>${what}</b>.`;
   $('#dlProg').style.display = 'none';
   setRow(`<button class="btn btn-dark" id="iosSave">${ICON_DL} שמירה לגלריה</button><button class="btn" id="dlCancel">ביטול</button>`);
   return new Promise(resolve => {
@@ -639,16 +761,8 @@ async function iosShareFlow(list, single, title){
 
 function askDownloadAll(){
   const allSize = FLAT.reduce((a, p) => a + (p.size || 0), 0);
-  if (CAN_SHARE_FILES){
-    const batches = makeBatches(FLAT);
-    openDl('שמירת הכל לגלריה',
-      batches.length > 1
-        ? `${FLAT.length} קבצים (${mb(allSize)}). בטלפון שומרים בקבוצות — ${batches.length} קבוצות.<br>בכל קבוצה לוחצים <b>"שמירה לגלריה"</b> ובוחרים <b>"שמירת פריטים"</b>.`
-        : `${FLAT.length} קבצים (${mb(allSize)}).<br>לוחצים <b>"שמירה לגלריה"</b> ובוחרים <b>"שמירת פריטים"</b>.`);
-    setRow(`<button class="btn btn-dark" id="goBatches">להתחיל</button><button class="btn" id="dlCancel">ביטול</button>` + PRIV_HTML());
-    $('#goBatches').onclick = () => runBatches(batches, 0);
-    return;
-  }
+  if (IN_APP) return inAppModal();
+  if (CAN_SHARE_FILES) return startIosBatches(FLAT);
   openDl(DL_ALL_LABEL,
     `${FLAT.length} קבצים (${mb(allSize)}). הקבצים יירדו אחד אחרי השני ${IS_ANDROID ? 'לתיקיית ההורדות (הם יופיעו גם בגלריה של הטלפון)' : 'לתיקיית ההורדות במחשב'}. צריך להשאיר את העמוד פתוח עד הסוף.`
     + (IS_ANDROID && allSize > 2e9 ? '<br>זו כמות גדולה לטלפון — ודאו שיש מספיק מקום פנוי.' : ''));
@@ -656,15 +770,32 @@ function askDownloadAll(){
   $('#dlAllGo').onclick = () => downloadAllFiles(FLAT);
 }
 
-/* קבוצות לאייפון: עד 20 קבצים או 250MB לקבוצה */
+/* קבוצות לאייפון: תמונות — עד 30 או 150MB לקבוצה. סרטונים — בנפרד, כל סרטון גדול לבד */
 function makeBatches(list){
-  const out = []; let curB = [], sz = 0;
-  list.forEach(p => {
-    if (curB.length && (curB.length >= 20 || sz + p.size > 250e6)){ out.push(curB); curB = []; sz = 0; }
-    curB.push(p); sz += p.size || 0;
-  });
-  if (curB.length) out.push(curB);
+  const out = [];
+  const pack = (items, maxN, maxB) => {
+    let curB = [], sz = 0;
+    items.forEach(p => {
+      if (curB.length && (curB.length >= maxN || sz + p.size > maxB)){ out.push(curB); curB = []; sz = 0; }
+      curB.push(p); sz += p.size || 0;
+    });
+    if (curB.length) out.push(curB);
+  };
+  pack(list.filter(p => !p.v), 30, 150e6);
+  pack(list.filter(p => p.v), 3, 60e6);
   return out;
+}
+function startIosBatches(list){
+  const batches = makeBatches(list);
+  const nP = list.filter(p => !p.v).length, nV = list.length - nP;
+  const allSize = list.reduce((a, p) => a + (p.size || 0), 0);
+  const what = [nP ? nP + ' תמונות' : '', nV ? nV + ' סרטונים' : ''].filter(Boolean).join(' ו-');
+  openDl('שמירה לגלריה',
+    `${what} (${mb(allSize)}).<br>`
+    + (batches.length > 1 ? `השמירה בטלפון נעשית בחלקים — ${batches.length} חלקים, ובכל חלק לחיצה אחת על <b>"שמירה לגלריה"</b>.` : 'לחיצה אחת על <b>"שמירה לגלריה"</b>.')
+    + (allSize > 1.5e9 ? '<br><b>זו כמות גדולה לטלפון.</b> להורדת הכל בבת אחת עדיף מחשב.' : ''));
+  setRow(`<button class="btn btn-dark" id="goBatches">להתחיל</button><button class="btn" id="dlCancel">ביטול</button>` + PRIV_HTML());
+  $('#goBatches').onclick = () => runBatches(batches, 0);
 }
 async function runBatches(batches, k){
   if (k >= batches.length){
@@ -674,14 +805,10 @@ async function runBatches(batches, k){
   }
   // משחררים זיכרון של קבוצות קודמות
   if (k > 0) batches[k - 1].forEach(p => blobCache.delete(p.id));
-  const ok = await iosShareFlow(batches[k], false, `שמירה לגלריה · קבוצה ${k + 1} מתוך ${batches.length}`);
-  if (ok){
-    if (k + 1 < batches.length){
-      $('#dlText').innerHTML = `קבוצה ${k + 1} מתוך ${batches.length} נשמרה ✓`;
-      setRow(`<button class="btn btn-dark" id="nextB">לקבוצה הבאה</button><button class="btn" id="dlCancel">סיום</button>`);
-      $('#nextB').onclick = () => runBatches(batches, k + 1);
-    } else runBatches(batches, k + 1);
-  }
+  const title = batches.length > 1 ? `שמירה לגלריה · חלק ${k + 1} מתוך ${batches.length}` : 'שמירה לגלריה';
+  const note = k > 0 ? `חלק ${k} נשמר ✓` : '';
+  const ok = await iosShareFlow(batches[k], false, title, note);
+  if (ok) runBatches(batches, k + 1);   // ממשיכים מיד לחלק הבא
 }
 
 /* מחשב ואנדרואיד: מורידים אחד אחרי השני */
